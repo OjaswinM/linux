@@ -30,6 +30,7 @@
 #include <linux/uio.h>
 #include <linux/mman.h>
 #include <linux/backing-dev.h>
+#include <linux/blk-crypto.h>
 #include "ext4.h"
 #include "ext4_jbd2.h"
 #include "xattr.h"
@@ -484,8 +485,31 @@ static int ext4_dio_write_end_io(struct kiocb *iocb, ssize_t size,
 	return error < 0 ? error : 0;
 }
 
+/*
+ * Mark unwritten blocks as convert pending right before the bio is submitted,
+ * so that endio doesn't zeroout them.
+ */
+static void ext4_dio_write_submit_io(const struct iomap_iter *iter,
+				     struct bio *bio, loff_t off)
+{
+	int ret;
+
+	if (iter->iomap.type == IOMAP_UNWRITTEN) {
+		ret = ext4_mark_convert_pending(iter->inode, off,
+						bio->bi_iter.bi_size);
+		if (ret) {
+			bio->bi_status = errno_to_blk_status(ret);
+			bio_endio(bio);
+			return;
+		}
+	}
+
+	blk_crypto_submit_bio(bio);
+}
+
 static const struct iomap_dio_ops ext4_dio_write_ops = {
 	.end_io = ext4_dio_write_end_io,
+	.submit_io = ext4_dio_write_submit_io,
 };
 
 /*

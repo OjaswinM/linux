@@ -4493,6 +4493,37 @@ static ssize_t ext4_iomap_writeback_range(struct iomap_writepage_ctx *wpc,
 	return ret;
 }
 
+/*
+ * Mark the unwritten blocks in [@offset, @offset + @size) as convert pending
+ * in the extent status tree. The range must be about to be written and must
+ * not contain holes.
+ */
+int ext4_mark_convert_pending(struct inode *inode, loff_t offset, loff_t size)
+{
+	u8 blkbits = inode->i_blkbits;
+	ext4_lblk_t lblk = offset >> blkbits;
+	unsigned int len = EXT4_MAX_BLOCKS(size, offset, blkbits);
+	struct ext4_map_blocks map;
+	int ret;
+
+	while (len) {
+		map.m_lblk = lblk;
+		map.m_len = len;
+		ret = ext4_map_blocks(NULL, inode, &map,
+				      EXT4_GET_BLOCKS_CONVERT_PENDING |
+				      EXT4_GET_BLOCKS_IO_SUBMIT |
+				      EXT4_EX_NOCACHE);
+		if (ret < 0)
+			return ret;
+		/* Blocks under writeback/dio cannot be a hole. */
+		if (WARN_ON_ONCE(!ret))
+			return -EFSCORRUPTED;
+		lblk += ret;
+		len -= ret;
+	}
+	return 0;
+}
+
 static int ext4_iomap_writeback_submit(struct iomap_writepage_ctx *wpc,
 				       int error)
 {
