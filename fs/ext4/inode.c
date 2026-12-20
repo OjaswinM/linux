@@ -756,6 +756,37 @@ int ext4_map_create_blocks(handle_t *handle, struct inode *inode,
 }
 
 /*
+ * Drop the convert pending extents in the given range from the extent status
+ * tree. Convert pending is set when we map an unwritten extent which is
+ * expected to be converted to written for endio soon. If the IO fails, nobody
+ * will do that, so just drop the cache.
+ */
+void ext4_clear_convert_pending(struct inode *inode, ext4_lblk_t lblk,
+				ext4_lblk_t len)
+{
+	ext4_lblk_t end = lblk + len - 1;
+	struct extent_status es;
+
+	if (!len)
+		return;
+
+	while (lblk <= end) {
+		ext4_lblk_t start, stop;
+
+		ext4_es_find_extent_range(inode, ext4_es_is_convert_pending,
+					  lblk, end, &es);
+		if (!es.es_len || es.es_lblk > end)
+			break;
+		start = max(lblk, es.es_lblk);
+		stop = min(end, es.es_lblk + es.es_len - 1);
+		ext4_es_remove_extent(inode, start, stop - start + 1);
+		if (stop == end)
+			break;
+		lblk = stop + 1;
+	}
+}
+
+/*
  * The ext4_map_blocks() function tries to look up the requested blocks,
  * and returns if the blocks are already mapped.
  *
@@ -2580,7 +2611,8 @@ static int mpage_map_one_extent(handle_t *handle, struct mpage_da_data *mpd)
 
 	dioread_nolock = ext4_should_dioread_nolock(inode);
 	if (dioread_nolock)
-		get_blocks_flags |= EXT4_GET_BLOCKS_UNWRIT_EXT;
+		get_blocks_flags |= EXT4_GET_BLOCKS_UNWRIT_EXT |
+				    EXT4_GET_BLOCKS_CONVERT_PENDING;
 
 	err = ext4_map_blocks(handle, inode, map, get_blocks_flags);
 	if (err < 0)
