@@ -4566,6 +4566,16 @@ static int ext4_iomap_writeback_submit(struct iomap_writepage_ctx *wpc,
 	loff_t pstart, plen;
 
 	/*
+	 * The unwritten blocks are about to be written. Mark them convert
+	 * pending before the I/O is submitted so that endio doesn't zeroout the
+	 * range.
+	 */
+	if (!error && (ioend->io_flags & IOMAP_IOEND_UNWRITTEN) &&
+	    ioend->io_size)
+		error = ext4_mark_convert_pending(inode, ioend->io_offset,
+						  ioend->io_size);
+
+	/*
 	 * After I/O completion, a worker needs to be scheduled when:
 	 * 1) Unwritten extents require conversion.
 	 * 2) The file size needs to be extended.
