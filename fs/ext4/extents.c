@@ -3479,6 +3479,14 @@ static int ext4_split_extent_zeroout(handle_t *handle, struct inode *inode,
 
 	ext4_ext_mark_initialized(ex);
 
+	/*
+	 * Since we convert the whole extent, we need to bring the es cache in
+	 * sync, however we can't insert extents here as it can race with
+	 * operations like collapse range. Just drop the cache so it can get
+	 * recached correctly later.
+	 */
+	ext4_es_remove_extent(inode, ee_block, ee_len);
+
 	err = ext4_ext_dirty(handle, inode, path + depth);
 	if (err)
 		return err;
