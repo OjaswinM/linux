@@ -728,9 +728,6 @@ static void test_split_convert(struct kunit *test)
 		(const struct kunit_ext_test_param *)(test->param_value);
 	int blkbits = inode->i_sb->s_blocksize_bits;
 
-	if (param->is_zeroout_test)
-		kunit_skip(test, "zeroout fallback is disabled");
-
 	if (param->disable_zeroout)
 		EXT4_SB(inode->i_sb)->s_extent_max_zeroout_kb = 0;
 
