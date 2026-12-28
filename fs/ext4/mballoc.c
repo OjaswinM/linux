@@ -6276,7 +6276,8 @@ ext4_fsblk_t ext4_mb_new_blocks(handle_t *handle,
 			return 0;
 		}
 		reserv_clstrs = ar->len;
-		if (ar->flags & EXT4_MB_USE_ROOT_BLOCKS) {
+		if (ar->flags &
+		    (EXT4_MB_USE_ROOT_BLOCKS | EXT4_MB_QUOTA_NOFAIL)) {
 			dquot_alloc_block_nofail(ar->inode,
 						 EXT4_C2B(sbi, ar->len));
 		} else {

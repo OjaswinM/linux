@@ -2150,6 +2150,13 @@ prepend:
 	 * There is no free space in the found leaf.
 	 * We're gonna add a new leaf in the tree.
 	 */
+	if (EXT4_SB(inode->i_sb)->s_cluster_ratio == 1)
+		/*
+		 * We let extent tree blocks bypass quota unless it is a
+		 * bigalloc filesystem, where the extent tree node size can
+		 * become significant compared to the data it holds
+		 */
+		mb_flags |= EXT4_MB_QUOTA_NOFAIL;
 	if (gb_flags & EXT4_GET_BLOCKS_METADATA_NOFAIL)
 		mb_flags |= EXT4_MB_USE_RESERVED;
 	path = ext4_ext_create_new_leaf(handle, inode, mb_flags, gb_flags,
