@@ -2610,9 +2610,11 @@ static int mpage_map_one_extent(handle_t *handle, struct mpage_da_data *mpd)
 			   EXT4_EX_NOCACHE;
 
 	dioread_nolock = ext4_should_dioread_nolock(inode);
-	if (dioread_nolock)
-		get_blocks_flags |= EXT4_GET_BLOCKS_UNWRIT_EXT |
-				    EXT4_GET_BLOCKS_CONVERT_PENDING;
+	if (dioread_nolock) {
+		get_blocks_flags |= EXT4_GET_BLOCKS_UNWRIT_EXT;
+		if (!READ_ONCE(EXT4_SB(inode->i_sb)->s_no_convert_pending))
+			get_blocks_flags |= EXT4_GET_BLOCKS_CONVERT_PENDING;
+	}
 
 	err = ext4_map_blocks(handle, inode, map, get_blocks_flags);
 	if (err < 0)
@@ -4537,6 +4539,9 @@ int ext4_mark_convert_pending(struct inode *inode, loff_t offset, loff_t size)
 	unsigned int len = EXT4_MAX_BLOCKS(size, offset, blkbits);
 	struct ext4_map_blocks map;
 	int ret;
+
+	if (READ_ONCE(EXT4_SB(inode->i_sb)->s_no_convert_pending))
+		return 0;
 
 	while (len) {
 		map.m_lblk = lblk;
